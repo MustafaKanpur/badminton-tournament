@@ -1,0 +1,8 @@
+{
+  "name": "badminton-tournament",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@upstash/redis": "^1.41.0"
+  }
+}

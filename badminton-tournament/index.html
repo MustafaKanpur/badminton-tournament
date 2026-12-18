@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Badminton Tournament Manager</title>
+<style>
+:root{--navy:#17324d;--blue:#245b83;--bg:#f3f6f9;--card:#fff;--line:#dce4eb;--muted:#64748b;--green:#16845b;--red:#b54747}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:#172b3d}
+header{background:var(--navy);color:white;padding:22px max(18px,calc((100% - 1050px)/2))}
+header h1{margin:4px 0;font-size:25px}header p{margin:5px 0 0;color:#d6e2ed}
+main{max-width:1050px;margin:20px auto;padding:0 14px 40px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:15px}
+.stat,.panel{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px}.stat strong{display:block;font-size:25px}.muted{color:var(--muted);font-size:13px}
+nav{display:flex;gap:7px;overflow:auto;margin:12px 0 16px}button,.tab{cursor:pointer;border:1px solid var(--line);background:white;color:#18334a;padding:9px 13px;border-radius:9px;font-weight:600}
+.tab.active,button.primary{background:var(--blue);color:white;border-color:var(--blue)}button:disabled{opacity:.4;cursor:not-allowed}
+h2{font-size:19px;margin:0 0 6px}h3{font-size:16px;margin:0 0 10px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.player{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:9px;padding:8px 10px;gap:8px}
+.pill{font-size:11px;border-radius:20px;padding:4px 8px;background:#edf2f6;color:#526579}.arrived{background:#e2f4eb;color:#146744}
+.match{border:1px solid var(--line);border-radius:11px;padding:12px;margin-top:10px;background:#fff}
+.teams{display:grid;grid-template-columns:1fr auto 1fr;gap:9px;align-items:center}.team{background:#f4f7fa;padding:10px;border-radius:9px;line-height:1.65;font-weight:600}
+input[type=number]{width:65px;padding:9px;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:18px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.note{background:#eef5fa;border-radius:9px;padding:11px;font-size:13px;color:#36536b;margin-top:10px}
+.winner{border-color:#7fc5a5;background:#f0faf4}.hidden{display:none}.nameedit{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit}.selected{outline:3px solid #4b91c7}.danger{border-color:#d9a3a3;color:#a33434}.section{margin-bottom:13px}
+.sync{font-size:13px;color:var(--muted);margin:-6px 0 12px}.sync.ok{color:var(--green)}.sync.warn{color:var(--red)}
+.dlg{position:fixed;inset:0;background:rgba(10,20,30,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}.dlg>div{background:#fff;border-radius:13px;padding:18px;max-width:520px;width:100%}.dlg input,.dlg textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:16px system-ui,sans-serif;margin-top:10px}.dlg textarea{height:180px;font-size:12px;font-family:monospace}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.stats{gap:7px}.stat{padding:10px}.stat strong{font-size:21px}.teams{gap:5px}.team{font-size:13px;padding:7px}input[type=number]{width:52px}}
+</style>
+</head>
+<body>
+<header><div style="max-width:1050px;margin:auto"><div style="font-size:11px;letter-spacing:2px;opacity:.8">ROTATING DOUBLES · TOURNAMENT CONTROL</div><h1>🏸 Badminton Tournament</h1><p>12–14 players · Group stage · Top 8 · Final four</p></div></header>
+<main>
+<div class="stats"><div class="stat"><strong id="playersCount">12</strong><span class="muted">Players</span></div><div class="stat"><strong id="playedCount">0</strong><span class="muted">Matches completed</span></div><div class="stat"><strong id="attendanceCount">0/12</strong><span class="muted">Checked in</span></div></div>
+<nav>
+<button class="tab active" data-view="attendance">Players & check-in</button><button class="tab" data-view="groups">Round 1</button><button class="tab" data-view="top8">Round 2 · Top 8</button><button class="tab" data-view="final">Final four</button><button class="tab" data-view="results">Results</button>
+</nav>
+<div class="row" style="margin:-6px 0 12px"><div id="sync" class="sync" style="margin:0">Connecting to shared scores…</div><button id="adminBtn">Admin login</button></div>
+<div id="app"></div>
+<div class="muted" style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px">Scores, check-ins, names and brackets are shared live with everyone who opens this page. Use Export backup on the first tab to save a copy.</div>
+</main>
+<script>const baseGroups={A:['Lubna','Inara','Zoha','Aisha','William','Hatem'],B:['Maham','Zainab','Ruhma','Sadat','Zara','Mustafa']};
+let groups=JSON.parse(JSON.stringify(baseGroups));
+let S={check:{},scores:{},bracket:null,final:null,view:'attendance',selected:null};
+try{const x=JSON.parse(localStorage.getItem('badmintonCupV2'));if(x&&x.groups&&x.scores){S={...S,...x};groups=x.groups}}catch(e){}
+const $=id=>document.getElementById(id),save=()=>{try{localStorage.setItem('badmintonCupV2',JSON.stringify({...S,groups}))}catch(e){};commit()};
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function dlg(msg,o={}){return new Promise(res=>{let w=document.createElement('div');w.className='dlg';w.innerHTML=`<div><div>${esc(msg)}</div>${o.input?`<input id="dlgIn" type="${o.pw?'password':'text'}">`:''}${o.area!==undefined?`<textarea id="dlgTa" ${o.readonly?'readonly':''}>${esc(o.area)}</textarea>`:''}<div class="actions">${o.copy?'<button id="dlgCopy">Copy</button>':''}${o.cancel?'<button id="dlgNo">Cancel</button>':''}<button class="primary" id="dlgOk">OK</button></div></div>`;document.body.appendChild(w);let f=w.querySelector('#dlgIn')||w.querySelector('#dlgTa');if(f&&!o.readonly)f.focus();let end=v=>{w.remove();res(v)};w.querySelector('#dlgOk').onclick=()=>end(o.input?w.querySelector('#dlgIn').value:o.area!==undefined&&!o.readonly?w.querySelector('#dlgTa').value:true);let no=w.querySelector('#dlgNo');if(no)no.onclick=()=>end(o.input||o.area!==undefined?null:false);let cp=w.querySelector('#dlgCopy');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(o.area);cp.textContent='Copied'}catch(e){let t=w.querySelector('#dlgTa');t.select();cp.textContent='Select all and copy'}};if(o.input)w.querySelector('#dlgIn').onkeydown=e=>{if(e.key==='Enter')w.querySelector('#dlgOk').click()}})}
+function loadBackup(txt){try{let x=JSON.parse(txt);if(x.groups&&x.scores){S={...S,...x};groups=x.groups;save();render()}else dlg('That backup is not valid.')}catch{dlg('Could not read that backup.')}}
+const checked=n=>!!S.check[n],score=id=>S.scores[id]||['',''];
+function done(id){let s=score(id);return s[0]!==''&&s[1]!==''&&Number.isInteger(+s[0])&&Number.isInteger(+s[1])&&+s[0]!==+s[1]}
+function allPlayers(){return [...groups.A,...groups.B]}
+// Exact pairings from the supplied sheet for six players. Seven-player schedule uses a degree-4 partner graph, decomposed into seven doubles games.
+const six=[[[0,1],[2,3]],[[0,2],[4,5]],[[0,4],[1,3]],[[1,5],[2,4]],[[0,3],[2,5]],[[1,4],[3,5]]];
+function sevenSchedule(){return [[[0,1],[2,3]],[[0,2],[1,3]],[[1,2],[3,4]],[[2,4],[5,6]],[[3,5],[4,6]],[[4,5],[0,6]],[[0,5],[1,6]]];}
+function schedule(g){return (groups[g].length===7?sevenSchedule():six).map((teams,i)=>({id:'r1'+g+i,g,idx:i,teams:teams.map(t=>t.map(n=>groups[g][n]))}))}
+function allR1(){return ['A','B'].flatMap(g=>schedule(g))}
+function r1done(){return allR1().every(m=>done(m.id))}
+function stat(names,ids){return names.map(n=>{let w=0,l=0,pts=0,against=0,played=0;ids.forEach(x=>{if(!done(x.id))return;let side=x.teams.findIndex(t=>t.includes(n));if(side<0)return;let s=score(x.id);played++;pts+=+s[side];against+=+s[1-side];if(+s[side]>+s[1-side])w++;else l++});return {n,w,l,pts,against,diff:pts-against,played}}).sort((a,b)=>b.pts-a.pts||b.w-a.w||b.diff-a.diff||a.n.localeCompare(b.n))}
+function standings(g){return stat(groups[g],schedule(g))}
+function qPlayers(){if(!r1done())return [];return ['A','B'].flatMap(g=>standings(g).slice(0,4).map(x=>x.n))}
+function eligible(teams){return teams.flat().every(checked)}
+function renderMatch(id,title,teams,available=true,rec=false){let s=score(id),d=done(id),win=d?(+s[0]>+s[1]?0:1):-1;return `<div class="match ${S.selected===id?'selected':''}"><div class="row"><b>${title}</b><span class="pill">${d?'Completed':available?'Ready to play':'Waiting for players'}</span></div><div class="teams" style="margin-top:9px"><div class="team ${win===0?'winner':''}">${teams[0].map(esc).join('<br>')}</div><div style="display:flex;flex-direction:column;gap:5px"><input aria-label="Team 1 score" type="number" min="0" max="99" data-id="${id}" data-side="0" value="${s[0]}" ${!available||d?'disabled':''}><span class="muted" style="text-align:center">VS</span><input aria-label="Team 2 score" type="number" min="0" max="99" data-id="${id}" data-side="1" value="${s[1]}" ${!available||d?'disabled':''}></div><div class="team ${win===1?'winner':''}">${teams[1].map(esc).join('<br>')}</div></div><div class="actions"><button data-select="${id}" ${!available||d?'disabled':''}>${S.selected===id?'Selected':'Select this game'}</button><button data-clear="${id}" ${s[0]===''&&s[1]===''?'disabled':''}>Clear score</button></div></div>`}
+function header(t,sub){return `<div class="section"><h2>${t}</h2><div class="muted">${sub}</div></div>`}
+function resetButton(label,kind){return `<button class="danger" data-reset="${kind}">${label}</button>`}
+function attendance(){let html=header('Player check-in & roster','Edit names here. Each group can have six or seven players. Check players in as they arrive. Changes need admin login.');['A','B'].forEach(g=>{html+=`<div class="panel section"><div class="row"><h3>Group ${g}</h3><span class="pill">${groups[g].length}/7 players</span></div><div class="players">${groups[g].map((n,i)=>`<div class="player"><input class="nameedit" data-namegroup="${g}" data-nameindex="${i}" value="${esc(n)}" aria-label="Edit ${esc(n)} name"><button data-check="${esc(n)}">${checked(n)?'✓ Arrived':'Check in'}</button></div>`).join('')}</div><div class="actions"><button data-add="${g}" ${groups[g].length>=7?'disabled':''}>＋ Add player</button><button data-remove="${g}" ${groups[g].length<=6?'disabled':''}>Remove extra player</button></div></div>`});html+=`<div class="panel"><div class="row"><b>Attendance</b><b>${allPlayers().filter(checked).length}/${allPlayers().length}</b></div><div class="note">No-shows do not receive automatic losses. A match becomes playable only when all four players have checked in.</div><div class="actions"><button id="export">Export backup</button><button id="importPaste">Import backup (paste)</button><button id="import">Import from file</button><input id="file" type="file" accept="application/json" class="hidden"></div></div>`;$('app').innerHTML=html}
+function matchOrder(g){let ms=schedule(g).filter(m=>!done(m.id)&&eligible(m.teams));if(!ms.length)return null;let history={};groups[g].forEach(n=>history[n]=[]);let log=S.playLog||[];log.forEach((id,ix)=>{let m=schedule(g).find(x=>x.id===id);if(m&&done(id))m.teams.flat().forEach(n=>history[n].push(ix))});let total=log.length;let rank=ms.map(m=>{let players=m.teams.flat(),counts=players.map(n=>history[n].length),last=players.map(n=>history[n].length?history[n][history[n].length-1]:-99),spread=Math.max(...counts)-Math.min(...counts),rest=Math.min(...last.map(x=>x<0?99:total-x));return {...m,spread,rest,avg:counts.reduce((a,b)=>a+b,0)/4}}).sort((a,b)=>a.spread-b.spread||b.rest-a.rest||a.avg-b.avg);return rank[0]}
+function groupsView(){let html=header('Round 1 · Group stage','The six-player games follow your sheet exactly. If a group has seven players, it plays seven games; every player appears four times and has four unique partners.');['A','B'].forEach(g=>{let rec=matchOrder(g);html+=`<div class="panel section"><h3>Group ${g} · Standings</h3><div style="overflow:auto"><table><thead><tr><th>Rank</th><th>Player</th><th>Points</th><th>W–L</th><th>Diff</th><th>Played</th></tr></thead><tbody>${standings(g).map((p,i)=>`<tr><td>${i+1}${i<4?' ⭐':''}</td><td><b>${esc(p.n)}</b></td><td>${p.pts}</td><td>${p.w}–${p.l}</td><td>${p.diff>0?'+':''}${p.diff}</td><td>${p.played}</td></tr>`).join('')}</tbody></table></div>${rec?`<div class="note"><b>Suggested next game · Group ${g}: Match ${rec.idx+1}</b><br>${rec.teams[0].map(esc).join(' + ')} vs ${rec.teams[1].map(esc).join(' + ')}. Suggested to balance player appearances and rest. You choose whether to select it.</div><button class="primary" data-select="${rec.id}">Select suggested game</button>`:'<div class="note">No ready unfinished games in this group right now.</div>'}<h3 style="margin-top:15px">Match schedule · ${schedule(g).length} games</h3>${schedule(g).map(m=>renderMatch(m.id,`Match ${m.idx+1}`,m.teams,eligible(m.teams))).join('')}${resetButton(`Reset Group ${g} scores`,`group${g}`)}</div>`});html+=`<div class="note">Standings currently sort by total points, then wins, then point difference. The previously discussed 60% score / 40% win-loss weighting still needs a normalization rule to calculate literally.</div>`;$('app').innerHTML=html}
+function teamWinner(id,teams,winner=true){if(!done(id))return null;let side=(+score(id)[0]>+score(id)[1]?0:1);return teams[winner?side:1-side]}
+function bracketData(){let b=S.bracket;if(!b)return null;let w1=teamWinner('b1',b.open[0]),l1=teamWinner('b1',b.open[0],false),w2=teamWinner('b2',b.open[1]),l2=teamWinner('b2',b.open[1],false);let cross=(a,c)=>a&&c?[[a[0],c[1]],[c[0],a[1]]]:null;let t3=cross(w1,w2),t4=cross(l1,l2);let w3=teamWinner('b3',t3),l3=teamWinner('b3',t3,false),w4=teamWinner('b4',t4);let t5=cross(l3,w4);let w5=teamWinner('b5',t5);return {t3,t4,t5,w3,w4,w5,adv:w3&&w5?[...w3,...w5]:null}}
+function top8(){let html=header('Round 2 · Top 8','This round unlocks only after every scheduled Round 1 match in both groups has a valid score. Partner swaps are built into the winners and losers bracket games.');if(!r1done()){html+=`<div class="panel"><h3>Round 1 still in progress</h3><p class="muted">${allR1().filter(m=>!done(m.id)).length} match(es) remain. Top 8 qualification will not be generated until all are completed.</p></div>`}else if(!S.bracket){let q=qPlayers();html+=`<div class="panel"><h3>Qualified players</h3><p class="muted">Top four from each group, using the current standings order.</p><div class="players">${q.map(n=>`<div class="player">${esc(n)} <span class="pill">Qualified</span></div>`).join('')}</div><button class="primary" id="createBracket" style="margin-top:13px">Generate Top 8 opening matches</button><div class="note">Opening teams are randomized once. In Match 3, winners from the two opening matches swap partners; in Match 4, opening-match losers swap partners. Match 5 also swaps partners across its two teams.</div></div>`}else{let b=S.bracket,d=bracketData();html+=`<div class="panel"><h3>Opening matches</h3>${renderMatch('b1','Match 1 · Opening',b.open[0],eligible(b.open[0]))}${renderMatch('b2','Match 2 · Opening',b.open[1],eligible(b.open[1]))}</div><div class="panel"><h3>Winners & losers brackets</h3>${d.t3?renderMatch('b3','Match 3 · Winners bracket · partners swapped',d.t3,eligible(d.t3)):'<p class="muted">Match 3 unlocks after both opening matches.</p>'}${d.t4?renderMatch('b4','Match 4 · Losers bracket · partners swapped',d.t4,eligible(d.t4)):'<p class="muted">Match 4 unlocks after both opening matches.</p>'}</div><div class="panel"><h3>Last chance qualifier</h3>${d.t5?renderMatch('b5','Match 5 · Last chance · partners swapped',d.t5,eligible(d.t5)):'<p class="muted">Match 5 unlocks after matches 3 and 4.</p>'}</div>${d.adv?`<div class="panel winner"><h3>Final four qualified</h3>${d.adv.map(n=>`<div class="player">${esc(n)} <span class="pill arrived">Advanced</span></div>`).join('')}<button class="primary" id="createFinal" style="margin-top:12px">Set up final four</button></div>`:''}${resetButton('Reset Round 2','round2')}`}$('app').innerHTML=html}
+function finalView(){let html=header('Final four · Championship','Three doubles games. Every player partners with each of the other three players once. Most individual wins wins; cumulative point differential breaks a tie.');if(!S.final){$('app').innerHTML=html+'<div class="panel"><p class="muted">Complete Round 2 to unlock the final four.</p></div>';return}let p=S.final,pairs=[[[p[0],p[1]],[p[2],p[3]]],[[p[0],p[2]],[p[1],p[3]]],[[p[0],p[3]],[p[1],p[2]]]];html+=`<div class="panel"><h3>Final matches</h3>${pairs.map((t,i)=>renderMatch('f'+i,`Final game ${i+1}`,t,true)).join('')}${resetButton('Reset Final Four scores','final')}</div>`;let rank=stat(p,pairs.map((teams,i)=>({id:'f'+i,teams})));html+=`<div class="panel"><h3>Final leaderboard</h3>${rank.map((x,i)=>`<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)"><b>${i+1}. ${esc(x.n)}</b><span>${x.w} wins · ${x.diff>=0?'+':''}${x.diff} diff</span></div>`).join('')}${pairs.every((x,i)=>done('f'+i))?`<div class="note winner"><h2>🏆 ${esc(rank[0].n)}</h2>Tournament champion</div>`:''}</div>`;$('app').innerHTML=html}
+function results(){let html=header('Tournament results','Current standings, qualification status and champion.');['A','B'].forEach(g=>html+=`<div class="panel section"><h3>Group ${g} standings</h3>${standings(g).map((p,i)=>`<div class="row" style="padding:6px 0"><span>${i+1}. ${esc(p.n)}</span><span class="pill">${p.w} wins · ${p.pts} points</span></div>`).join('')}</div>`);if(S.final&&['f0','f1','f2'].every(done)){let p=S.final,pairs=[[[p[0],p[1]],[p[2],p[3]]],[[p[0],p[2]],[p[1],p[3]]],[[p[0],p[3]],[p[1],p[2]]]],rank=stat(p,pairs.map((teams,i)=>({id:'f'+i,teams})));html+=`<div class="panel winner"><h2>🏆 Champion: ${esc(rank[0].n)}</h2></div>`}else html+='<div class="panel muted">The champion will appear when all three final scores are entered.</div>';$('app').innerHTML=html}
+let adminPw='';try{adminPw=localStorage.getItem('badmintonAdminPw')||''}catch(e){}
+let admin=!!adminPw;
+function lockUI(){let b=$('adminBtn');if(b)b.textContent=admin?'Exit admin':'Admin login';if(admin)return;document.querySelectorAll('#app input,#app button').forEach(el=>{if(el.id!=='export')el.disabled=true})}
+function render(){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===S.view));$('playersCount').textContent=allPlayers().length;$('attendanceCount').textContent=allPlayers().filter(checked).length+'/'+allPlayers().length;$('playedCount').textContent=Object.keys(S.scores).filter(done).length;({attendance,groups:groupsView,top8,final:finalView,results}[S.view]||attendance)();lockUI()}
+function clearRound(kind){if(kind==='groupA'||kind==='groupB'){let g=kind.slice(-1);schedule(g).forEach(m=>delete S.scores[m.id]);if(S.playLog)S.playLog=S.playLog.filter(id=>!id.startsWith('r1'+g));S.bracket=null;S.final=null;['b1','b2','b3','b4','b5','f0','f1','f2'].forEach(k=>delete S.scores[k])}else if(kind==='round2'){S.bracket=null;S.final=null;['b1','b2','b3','b4','b5','f0','f1','f2'].forEach(k=>delete S.scores[k]);if(S.playLog)S.playLog=S.playLog.filter(id=>!['b1','b2','b3','b4','b5','f0','f1','f2'].includes(id))}else if(kind==='final'){['f0','f1','f2'].forEach(k=>delete S.scores[k]);if(S.playLog)S.playLog=S.playLog.filter(id=>!['f0','f1','f2'].includes(id))}S.selected=null;save();render()}
+document.addEventListener('click',async e=>{if(e.target.id==='adminBtn'){if(admin){logout();render();return}let pw=await dlg('Enter the admin password:',{input:true,pw:true,cancel:true});if(pw===null)return;let r=await api('POST',{pw,ops:[]});if(r&&r.ok){admin=true;adminPw=pw;try{localStorage.setItem('badmintonAdminPw',pw)}catch(x){}render()}else if(r&&r.status===401)dlg('Wrong password.');else dlg('Could not reach the server. Check your connection and try again.');return}if(!admin&&!e.target.closest('[data-view]')&&e.target.id!=='export'&&e.target.closest('#app button'))return;let v=e.target.closest('[data-view]');if(v){S.view=v.dataset.view;render();return}let c=e.target.closest('[data-check]');if(c){let n=c.dataset.check;S.check[n]=!checked(n);save();render();return}let sel=e.target.closest('[data-select]');if(sel){S.selected=sel.dataset.select;save();render();return}let add=e.target.closest('[data-add]');if(add){let g=add.dataset.add;let n=await dlg(`Enter the new Group ${g} player's name:`,{input:true,cancel:true});if(n&&n.trim()){n=n.trim();if(allPlayers().some(x=>x.toLowerCase()===n.toLowerCase())){dlg('That name is already in use.');return}groups[g].push(n);schedule(g).forEach(m=>delete S.scores[m.id]);if(S.playLog)S.playLog=S.playLog.filter(id=>!id.startsWith('r1'+g));S.bracket=null;S.final=null;['b1','b2','b3','b4','b5','f0','f1','f2'].forEach(k=>delete S.scores[k]);save();render()}return}let rem=e.target.closest('[data-remove]');if(rem){let g=rem.dataset.remove,n=groups[g].pop();if(n){delete S.check[n];S.scores={};S.playLog=[];S.bracket=null;S.final=null;save();render()}return}let reset=e.target.closest('[data-reset]');if(reset){if(await dlg('Reset the selected round? Its scores and any dependent later rounds will be cleared.',{cancel:true}))clearRound(reset.dataset.reset);return}if(e.target.id==='createBracket'){if(!r1done())return;let q=qPlayers().slice();for(let i=q.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}S.bracket={open:[[[q[0],q[1]],[q[2],q[3]]],[[q[4],q[5]],[q[6],q[7]]]]};save();render();return}if(e.target.id==='createFinal'){let d=bracketData();if(d?.adv){S.final=d.adv;save();S.view='final';render()}return}if(e.target.dataset.clear){delete S.scores[e.target.dataset.clear];if(e.target.dataset.clear.startsWith('r1')){S.bracket=null;S.final=null;['b1','b2','b3','b4','b5','f0','f1','f2'].forEach(k=>delete S.scores[k])}if(S.playLog)S.playLog=S.playLog.filter(x=>x!==e.target.dataset.clear);if(['b1','b2','b3','b4','b5'].includes(e.target.dataset.clear)){S.final=null;['b3','b4','b5','f0','f1','f2'].forEach(k=>delete S.scores[k])}save();render();return}if(e.target.id==='export'){dlg('Copy this backup and save it somewhere safe (notes app, email to yourself). Paste it back with Import backup (paste).',{area:JSON.stringify({...S,groups}),readonly:true,copy:true});return}if(e.target.id==='importPaste'){let t=await dlg('Paste a backup:',{area:'',cancel:true});if(t&&t.trim())loadBackup(t);return}if(e.target.id==='import')$('file').click()});
+document.addEventListener('change',e=>{if(!admin&&e.target.closest('#app'))return;if(e.target.id==='file'){let f=e.target.files[0];if(f){let r=new FileReader();r.onload=()=>loadBackup(r.result);r.readAsText(f)}return}if(e.target.matches('.nameedit')){let g=e.target.dataset.namegroup,i=+e.target.dataset.nameindex,old=groups[g][i],n=e.target.value.trim();if(!n||allPlayers().some((x,j)=>x.toLowerCase()===n.toLowerCase()&&x!==old)){dlg('Please enter a unique, non-empty name.');render();return}groups[g][i]=n;if(S.check[old]){S.check[n]=true;delete S.check[old]}if(S.bracket){let replace=x=>Array.isArray(x)?x.map(replace):x===old?n:x;S.bracket=replace(S.bracket)}if(S.final)S.final=S.final.map(x=>x===old?n:x);save();render();return}if(e.target.matches('[data-id]')){let id=e.target.dataset.id,side=+e.target.dataset.side,val=e.target.value;if(val!==''&&(!Number.isInteger(+val)||+val<0||+val>99)){dlg('Enter a whole number from 0 to 99.');e.target.value='';return}let s=score(id),was=done(id);s[side]=val;S.scores[id]=s;if(!S.playLog)S.playLog=[];if(!was&&done(id))S.playLog.push(id);save();render()}});
+// ---- Shared storage (Vercel /api/state) ----
+let live=false,ready=false,pendingRender=false,lastRaw='';
+const R={scores:{},at:{},check:{},meta:null};
+const hex=x=>Array.from(new TextEncoder().encode(x),b=>b.toString(16).padStart(2,'0')).join('');
+const okScore=v=>/^\d{1,2}$/.test(String(v))?String(v):'';
+const okId=id=>/^(r1[AB][0-6]|b[1-5]|f[0-2])$/.test(id);
+const doneS=s=>!!s&&s[0]!==''&&s[1]!==''&&+s[0]!==+s[1];
+function setSync(t,k){let e=$('sync');if(e){e.textContent=t;e.className='sync '+(k||'')}}
+function logout(){admin=false;adminPw='';try{localStorage.removeItem('badmintonAdminPw')}catch(e){}}
+function validGroups(g){return g&&['A','B'].every(k=>Array.isArray(g[k])&&g[k].length>=6&&g[k].length<=7&&g[k].every(n=>typeof n==='string'&&n.trim()))}
+async function api(method,body){
+  try{
+    let r=await fetch('/api/state',method==='GET'?{cache:'no-store'}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let j=null;try{j=await r.json()}catch(e){}
+    return {ok:r.ok,status:r.status,data:j&&j.data};
+  }catch(e){return null}
+}
+function ingest(data){
+  let raw=JSON.stringify(data||{});
+  if(raw===lastRaw&&ready)return false;
+  lastRaw=raw;R.scores={};R.at={};R.check={};R.meta=null;
+  for(const [path,v] of Object.entries(data||{})){
+    if(!v||typeof v!=='object')continue;
+    if(path.startsWith('scores/')){let id=path.slice(7);if(!okId(id))continue;R.scores[id]=[okScore(v.a),okScore(v.b)];if(typeof v.at==='number')R.at[id]=v.at}
+    else if(path.startsWith('check/')){if(typeof v.n==='string')R.check[v.n]=true}
+    else if(path==='meta/main')R.meta=v;
+  }
+  return true;
+}
+function applyRemote(){
+  S.scores={};for(let id in R.scores)S.scores[id]=R.scores[id].slice();
+  S.check={...R.check};
+  let m=R.meta;
+  if(m&&validGroups(m.groups)){groups=JSON.parse(JSON.stringify(m.groups));S.bracket=m.bracket||null;S.final=Array.isArray(m.final)?m.final:null}
+  else{groups=JSON.parse(JSON.stringify(baseGroups));S.bracket=null;S.final=null}
+  S.playLog=Object.keys(R.at).filter(id=>doneS(R.scores[id])).sort((a,b)=>R.at[a]-R.at[b]);
+  try{localStorage.setItem('badmintonCupV2',JSON.stringify({...S,groups}))}catch(e){}
+}
+function scheduleRender(){let a=document.activeElement;if(a&&a.matches&&a.matches('#app input')){pendingRender=true;return}render()}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){pendingRender=false;render()}},0));
+let chain=Promise.resolve();
+function commit(){
+  if(!live)return;
+  if(!ready){setSync('Still loading shared scores. Try that again in a moment.','warn');return}
+  if(!admin)return;
+  let ops=[];
+  new Set([...Object.keys(S.scores),...Object.keys(R.scores)]).forEach(id=>{
+    if(!okId(id))return;
+    let a=S.scores[id],b=R.scores[id],empty=!a||(a[0]===''&&a[1]==='');
+    if(empty){if(b)ops.push(['scores/'+id,null]);return}
+    if(b&&a[0]===b[0]&&a[1]===b[1])return;
+    let at=doneS(a)?(doneS(b)&&R.at[id]?R.at[id]:Date.now()):null;
+    ops.push(['scores/'+id,{a:String(a[0]),b:String(a[1]),at}]);
+  });
+  new Set([...Object.keys(S.check).filter(n=>S.check[n]),...Object.keys(R.check)]).forEach(n=>{
+    let want=!!S.check[n],have=!!R.check[n];
+    if(want&&!have)ops.push(['check/p'+hex(n),{n}]);
+    else if(!want&&have)ops.push(['check/p'+hex(n),null]);
+  });
+  let meta={groups,bracket:S.bracket||null,final:S.final||null};
+  let cur=R.meta?{groups:R.meta.groups,bracket:R.meta.bracket||null,final:R.meta.final||null}:null;
+  if(JSON.stringify(meta)!==JSON.stringify(cur))ops.push(['meta/main',JSON.parse(JSON.stringify(meta))]);
+  if(!ops.length)return;
+  chain=chain.then(async()=>{
+    let r=await api('POST',{pw:adminPw,ops});
+    if(r&&r.ok){ingest(r.data);applyRemote();scheduleRender();setSync('Live: everyone with this link sees the same scores.','ok');return}
+    if(r&&r.status===401){logout();setSync('Admin password was rejected. Log in again to make changes.','warn')}
+    else setSync('A change did not save. Check your connection and try again.','warn');
+    applyRemote();scheduleRender();
+  });
+}
+async function poll(){
+  if(document.hidden)return;
+  let r=await api('GET');
+  if(r&&r.ok){
+    live=true;
+    let changed=ingest(r.data);
+    if(!ready){ready=true;setSync('Live: everyone with this link sees the same scores.','ok');changed=true}
+    if(changed){applyRemote();scheduleRender()}
+  }else if(!ready)setSync('Can\u2019t reach the server yet. Still trying…','warn');
+}
+poll();setInterval(poll,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+render();
+</script>
+</body></html>
